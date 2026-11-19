@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DVD para Google Fotos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-phase="idle">
+<div class="bg"></div>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="url(#lg)" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="url(#lg)"/><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#c58bff"/></linearGradient></defs></svg>
+    <span>DVD <i>→</i> Google Fotos</span>
+  </div>
+  <div class="top-right">
+    <span class="chip" id="chipGoogle"><b></b><span>Google</span></span>
+    <span class="chip" id="chipTotals">0 discos · 0 arquivos</span>
+    <button class="icon-btn" id="btnSound" title="Som de aviso">🔔</button>
+    <button class="icon-btn" id="btnFull" title="Tela cheia">⛶</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="tray">
+      <div class="slot"></div>
+      <div class="disc-wrap" id="discWrap">
+        <svg class="ring" viewBox="0 0 300 300" aria-hidden="true">
+          <circle class="ring-bg" cx="150" cy="150" r="140"/>
+          <circle class="ring-fg" id="ringFg" cx="150" cy="150" r="140" transform="rotate(-90 150 150)"/>
+        </svg>
+        <div class="disc" id="disc">
+          <div class="disc-shine"></div>
+          <div class="disc-photo" id="discPhoto"></div>
+          <div class="disc-hub"></div>
+        </div>
+        <div class="pct" id="pct">0%</div>
+        <div class="tick" id="tick">✓</div>
+      </div>
+    </div>
+    <div class="disc-name" id="discName"></div>
+    <div class="disc-meta" id="discMeta"></div>
+  </section>
+
+  <section class="info">
+    <h1 id="title">Coloque um disco</h1>
+    <p class="sub" id="sub">Pode inserir um DVD ou CD. Eu cuido do resto.</p>
+
+    <div class="actions" id="actions"></div>
+
+    <ol class="steps" id="steps">
+      <li data-s="read"><span>1</span>Ler o disco</li>
+      <li data-s="send"><span>2</span>Enviar ao Google Fotos</li>
+      <li data-s="done"><span>3</span>Trocar o disco</li>
+    </ol>
+
+    <div class="cards" id="cards">
+      <div class="card"><em id="cPhotos">0</em><span>Fotos</span></div>
+      <div class="card"><em id="cVideos">0</em><span>Vídeos</span></div>
+      <div class="card ok"><em id="cOk">0</em><span>Enviados</span></div>
+      <div class="card bad"><em id="cBad">0</em><span>Falhas</span></div>
+    </div>
+
+    <div class="bar-wrap" id="barWrap">
+      <div class="bar"><i id="bar"></i></div>
+      <div class="bar-txt"><span id="barLeft"></span><span id="barRight"></span></div>
+    </div>
+
+    <ul class="active" id="active"></ul>
+    <ul class="feed" id="feed"></ul>
+  </section>
+</main>
+
+<footer class="hist" id="hist"></footer>
+
+<div class="auth" id="auth" hidden>
+  <div class="auth-card">
+    <h2>Conectar ao Google Fotos</h2>
+    <p id="authText">Faça o login uma única vez. O painel só pede permissão para <b>adicionar</b> fotos; ele não consegue ver nem apagar o que você já tem.</p>
+    <a class="btn primary" id="authBtn" href="/oauth/start">Entrar com o Google</a>
+  </div>
+</div>
+
+<div class="done-overlay" id="doneOverlay" hidden>
+  <div class="done-card">
+    <div class="done-check">✓</div>
+    <h2>Pronto!</h2>
+    <p id="doneText"></p>
+    <p class="next">Retire o disco e coloque o próximo.</p>
+  </div>
+</div>
+
+<button class="demo-btn" id="demoBtn" hidden>Simular disco (demo)</button>
+<script src="app.js"></script>
+</body>
+</html>

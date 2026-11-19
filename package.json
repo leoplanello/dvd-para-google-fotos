@@ -1,0 +1,15 @@
+{
+  "name": "dvd-para-google-fotos",
+  "version": "1.0.0",
+  "description": "Painel automatico: coloque um DVD/CD e tudo que tem dentro vai direto para o Google Fotos.",
+  "private": true,
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --demo"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
