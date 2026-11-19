@@ -25,7 +25,7 @@ class Engine extends EventEmitter {
     this.demoMode = demoMode;
     this.drive = demoMode ? demo.drive : realDrive;
     this.ffmpeg = demoMode ? 'demo' : convert.findFfmpeg();
-    this.history = loadHistory();
+    this.history = demoMode ? [] : loadHistory(); // demo nao mexe no historico real
     this.jobs = new Map();
     this.polling = false;
     this.runId = 0;
@@ -196,7 +196,7 @@ class Engine extends EventEmitter {
     this.s.summary = { ok, failed, seconds, total: jobs.length, label: disc.label };
     this.s.progress = 1; this.s.active = []; this.s.eta = null;
     this.history.unshift({ key, label: disc.label, when: new Date().toISOString(), ok, failed, seconds });
-    saveHistory(this.history);
+    if (!this.demoMode) saveHistory(this.history);
     this.s.phase = 'done';
     this.doneAt = Date.now();
     this.s.message = jobs.length === 0 ? 'Nenhuma foto ou video neste disco.' : '';
