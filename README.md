@@ -5,10 +5,10 @@ Coloque o DVD ou CD no leitor e tudo que tem dentro vai direto para o Google Fot
 ## Instalar (pacote pronto, sem configurar nada)
 
 1. Baixe o `DVD-para-Google-Fotos-x.y.z.zip` em **[Releases](https://github.com/leoplanello/dvd-para-google-fotos/releases/latest)** e extraia.
-2. Dê dois cliques em **`Instalar.exe`**. Ele copia o programa para `%LOCALAPPDATA%`, baixa o ffmpeg (só para DVD de vídeo) e cria o atalho **"DVD para Google Fotos"** na Área de Trabalho.
+2. Dê dois cliques em **`Instalar.exe`**. Ele copia o programa para `%LOCALAPPDATA%`, baixa o Node.js e o ffmpeg (este só para DVD de vídeo) e cria o atalho **"DVD para Google Fotos"** na Área de Trabalho.
 3. Abra o atalho, clique em **Entrar com o Google** e coloque um disco. Pronto.
 
-O pacote já traz o Node.js e as credenciais do app Google embutidos, então não precisa instalar nada nem mexer no Google Cloud. Funciona em Windows 10 ou 11 de 64 bits.
+O pacote já traz as credenciais do app Google embutidas, então você não precisa mexer no Google Cloud, e o instalador baixa sozinho o que faltar (precisa de internet). Funciona em Windows 10 ou 11 de 64 bits.
 
 > Se o Windows mostrar o aviso azul "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**. Os executáveis são compilados a partir de `tools\*.cs` e não têm assinatura digital. Na tela do Google, "app não verificado" também é esperado: clique em **Avançado → Acessar**.
 

@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $origem = Split-Path $PSScriptRoot -Parent
 if (-not $Destino) { $Destino = Join-Path $env:LOCALAPPDATA 'DVD para Google Fotos' }
 
+function Limpar($p) { try { if (Test-Path -LiteralPath $p) { [IO.Directory]::Delete($p, $true) } } catch { } }
 function Titulo($t) { Write-Host ''; Write-Host "  $t" -ForegroundColor Cyan }
 function Ok($t) { Write-Host "    [ok] $t" -ForegroundColor Green }
 function Aviso($t) { Write-Host "    [!]  $t" -ForegroundColor Yellow }
@@ -38,17 +39,31 @@ $ico = Join-Path $raiz 'assets\icone.ico'
 Titulo '2/4  Motor do programa'
 function Achar-Node {
   if (Test-Path (Join-Path $raiz 'runtime\node.exe')) { return $true }
+  if ($env:DVD_SEM_NODE_SISTEMA) { return $false }   # so para testes
   if (Get-Command node.exe -ErrorAction SilentlyContinue) { return $true }
   foreach ($p in @("$env:ProgramFiles\nodejs\node.exe", "$env:LOCALAPPDATA\Programs\nodejs\node.exe")) { if (Test-Path $p) { return $true } }
   return $false
 }
 if (Achar-Node) { Ok 'pronto' }
 else {
-  Aviso 'Node.js nao encontrado. Tentando instalar...'
-  if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
-    winget install -e --id OpenJS.NodeJS.LTS --silent --accept-package-agreements --accept-source-agreements | Out-Null
+  Write-Host '    Baixando o motor do programa (cerca de 40 MB, so uma vez)...' -ForegroundColor Gray
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    $v = 'v26.13.0'
+    $tmpN = Join-Path $env:TEMP 'node-dl'
+    Limpar $tmpN
+    New-Item -ItemType Directory -Force $tmpN | Out-Null
+    Invoke-WebRequest "https://nodejs.org/dist/$v/node-$v-win-x64.zip" -OutFile "$tmpN\node.zip" -UseBasicParsing
+    Expand-Archive "$tmpN\node.zip" -DestinationPath $tmpN -Force
+    $nx = Get-ChildItem $tmpN -Recurse -Filter node.exe | Select-Object -First 1
+    New-Item -ItemType Directory -Force (Join-Path $raiz 'runtime') | Out-Null
+    Copy-Item $nx.FullName (Join-Path $raiz 'runtime\node.exe') -Force
+    Limpar $tmpN
+    Ok 'motor instalado'
+  } catch {
+    Aviso "Nao consegui baixar o motor ($($_.Exception.Message)). Instale o Node.js em https://nodejs.org e rode este instalador de novo."
   }
-  if (Achar-Node) { Ok 'instalado' } else { Aviso 'Instale o Node.js em https://nodejs.org e rode este instalador de novo.' }
 }
 
 # ---------- 3. ffmpeg (so para DVD de video) ----------
@@ -68,14 +83,14 @@ else {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'
     $tmp = Join-Path $env:TEMP 'ffmpeg-dl'
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Limpar $tmp
     New-Item -ItemType Directory -Force $tmp | Out-Null
     Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile "$tmp\ff.zip" -UseBasicParsing
     Expand-Archive "$tmp\ff.zip" -DestinationPath $tmp -Force
     $f = Get-ChildItem $tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
     New-Item -ItemType Directory -Force (Join-Path $raiz 'bin') | Out-Null
     Copy-Item $f.FullName (Join-Path $raiz 'bin\ffmpeg.exe') -Force
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Limpar $tmp
     Ok 'ffmpeg instalado'
   } catch {
     Aviso 'Nao consegui baixar o ffmpeg. Fotos e videos comuns funcionam; so DVD de video fica de fora.'
