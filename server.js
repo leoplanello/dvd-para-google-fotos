@@ -11,10 +11,13 @@ const DEMO = process.argv.includes('--demo');
 const PUBLIC = path.join(__dirname, 'public');
 const REDIRECT = `http://localhost:${PORT}/oauth/callback`;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const IMG = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' };
 
 const engine = new Engine({ demoMode: DEMO });
 const clients = new Set();
+engine.on('item', (it) => {
+  const data = `event: item\ndata: ${JSON.stringify(it)}\n\n`;
+  for (const c of clients) c.write(data);
+});
 engine.on('change', () => {
   const data = `data: ${JSON.stringify(engine.state)}\n\n`;
   for (const c of clients) c.write(data);
@@ -61,18 +64,42 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && p === '/api/eject') { engine.forceEject(); return send(res, 200, 'ok'); }
   if (req.method === 'POST' && p === '/api/demo/insert' && DEMO) { demo.insert(); return send(res, 200, 'ok'); }
 
-  if (p === '/api/preview') {
-    const id = Number(url.searchParams.get('id'));
-    if (DEMO) {
-      const h = (id * 47) % 360;
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},70%,55%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},70%,30%)"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><circle cx="${100 + (id * 37) % 200}" cy="110" r="46" fill="rgba(255,255,255,.25)"/></svg>`;
-      return send(res, 200, svg, 'image/svg+xml');
+  if (p === '/api/items') return send(res, 200, JSON.stringify(engine.items), 'application/json; charset=utf-8');
+
+  if (p === '/api/thumb') {
+    const th = engine.thumbs.get(Number(url.searchParams.get('id')));
+    if (!th) return send(res, 404, 'sem miniatura');
+    res.writeHead(200, { 'Content-Type': th.type, 'Cache-Control': 'private, max-age=3600' });
+    return res.end(th.buf);
+  }
+
+  if (p === '/api/media') {
+    const m = engine.mediaFor(Number(url.searchParams.get('id')));
+    if (!m) return send(res, 404, 'sem arquivo');
+    if (m.kind === 'thumb') {
+      const th = engine.thumbs.get(m.id);
+      return th ? send(res, 200, th.buf, th.type) : send(res, 404, 'sem miniatura');
     }
-    const job = engine.previewFile(id);
-    const type = job && IMG[path.extname(job.file).toLowerCase()];
-    if (!type) return send(res, 404, 'sem previa');
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
-    fs.createReadStream(job.file).on('error', () => res.end()).pipe(res);
+    if (m.kind === 'jpeg') {
+      engine.fullJpeg(m.file).then((buf) => (buf ? send(res, 200, buf, 'image/jpeg') : send(res, 404, 'nao deu para converter')));
+      return;
+    }
+    fs.stat(m.file, (err, st) => {
+      if (err) return send(res, 410, 'disco retirado');
+      const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      let start = 0, end = st.size - 1, code = 200;
+      const headers = { 'Content-Type': m.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+      if (range) {
+        start = range[1] ? Number(range[1]) : 0;
+        end = range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
+        if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); return res.end(); }
+        code = 206;
+        headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+      }
+      headers['Content-Length'] = end - start + 1;
+      res.writeHead(code, headers);
+      fs.createReadStream(m.file, { start, end }).on('error', () => res.end()).pipe(res);
+    });
     return;
   }
 

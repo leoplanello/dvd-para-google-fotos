@@ -80,7 +80,7 @@ function render(s) {
   const act = s.active.find((a) => a.kind === 'photo');
   const photo = $('discPhoto');
   if (act && s.phase === 'working') {
-    if (lastPhoto !== act.id) { photo.style.backgroundImage = `url(/api/preview?id=${act.id})`; lastPhoto = act.id; }
+    if (lastPhoto !== act.id) { photo.style.backgroundImage = `url(/api/thumb?id=${act.id})`; lastPhoto = act.id; }
     photo.classList.add('on');
   } else { photo.classList.remove('on'); lastPhoto = null; }
 
@@ -92,11 +92,12 @@ function render(s) {
   if (s.phase === 'done') document.querySelector('#steps li[data-s=done]').className = 'on';
 
   // lista ativa e feed
-  $('active').innerHTML = s.active.map((a) => `<li><span>${ICON[a.kind] || '📄'}</span>
-    <div class="nm">${esc(a.name)}<span class="st">${a.step === 'converting' ? 'Convertendo o vídeo do DVD…' : 'Enviando…'}</span></div>
-    <div class="mini"><i style="width:${(a.pct * 100).toFixed(0)}%"></i></div></li>`).join('');
-  $('feed').innerHTML = s.recent.slice(0, 14).map((r) =>
-    `<li class="${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '✓' : '✕'}</b>${esc(r.name)}${r.ok ? '' : ' — ' + esc(r.err || 'falhou')}</li>`).join('');
+  discPresent = s.discPresent;
+  if (s.itemsRev !== itemsRev) { itemsRev = s.itemsRev; loadItems(); }
+  s.active.forEach((a) => {
+    const t = tiles.get(a.id);
+    if (t) t.querySelector('.pg i').style.width = (a.pct * 100).toFixed(0) + '%';
+  });
 
   // historico
   $('hist').innerHTML = (s.history.length ? '<span class="lbl">Últimos discos</span>' : '') + s.history.map((h) =>
@@ -142,11 +143,124 @@ function render(s) {
   lastPhase = s.phase;
 }
 
+// ---------- galeria de miniaturas ----------
+let itemsRev = -1, discPresent = false, items = [], follow = true;
+const tiles = new Map(), byId = new Map();
+const grid = $('gGrid');
+
+function tileFor(it) {
+  const b = document.createElement('button');
+  b.className = 'tile ' + it.status;
+  b.dataset.id = it.id; b.dataset.kind = it.kind;
+  b.title = it.name;
+  b.innerHTML = '<span class="st"></span><span class="vid">▶</span><span class="pg"><i></i></span>';
+  b.onclick = () => { if (b.classList.contains('pending')) return; openLb(it.id); };
+  return b;
+}
+
+function setTile(it) {
+  const t = tiles.get(it.id);
+  if (!t) return;
+  t.className = 'tile ' + it.status;
+  t.title = it.status === 'fail' && it.err ? `${it.name}\n${it.err}` : it.name;
+  if (it.status !== 'pending' && !t.querySelector('img')) {
+    const img = new Image();
+    img.loading = 'lazy'; img.alt = ''; img.src = '/api/thumb?id=' + it.id;
+    img.onerror = () => { img.remove(); t.insertAdjacentHTML('afterbegin', `<span style="display:grid;place-items:center;height:100%;font-size:24px;opacity:.6">${ICON[it.kind] || '📄'}</span>`); };
+    t.prepend(img);
+  }
+  if (it.status === 'active' && follow) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function updateCount() {
+  const c = { ok: 0, fail: 0, active: 0, pending: 0 };
+  items.forEach((i) => c[i.status]++);
+  $('gCount').innerHTML = items.length
+    ? `<b>${c.ok}</b> enviados · <b>${c.active}</b> enviando · ${c.pending} na fila${c.fail ? ` · <b style="color:var(--red)">${c.fail}</b> falhas` : ''}`
+    : 'Nenhum arquivo ainda';
+}
+
+async function loadItems() {
+  try { items = await (await fetch('/api/items')).json(); } catch { return; }
+  grid.innerHTML = '';
+  tiles.clear(); byId.clear();
+  items.forEach((it) => byId.set(it.id, it));
+  if (!items.length) grid.innerHTML = '<div class="g-empty">As miniaturas aparecem aqui quando um disco for lido.</div>';
+  const frag = document.createDocumentFragment();
+  items.forEach((it) => { const t = tileFor(it); tiles.set(it.id, t); frag.appendChild(t); });
+  grid.appendChild(frag);
+  items.forEach((it) => { if (it.status !== 'pending') setTile(it); });
+  updateCount();
+}
+
+function onItem(u) {
+  const it = byId.get(u.id);
+  if (!it) return;
+  it.status = u.status; it.err = u.err;
+  setTile(it);
+  clearTimeout(onItem.t); onItem.t = setTimeout(updateCount, 150);
+}
+
+document.querySelectorAll('.chip-btn[data-f]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.chip-btn[data-f]').forEach((x) => x.classList.toggle('on', x === b));
+  grid.dataset.filter = b.dataset.f;
+}));
+$('gFollow').addEventListener('click', () => { follow = !follow; $('gFollow').classList.toggle('on', follow); });
+grid.addEventListener('wheel', () => { if (follow) { follow = false; $('gFollow').classList.remove('on'); } }, { passive: true });
+
+// ---------- visualizador (clicar para ampliar) ----------
+let lbId = null;
+const visibleIds = () => [...grid.querySelectorAll('.tile:not(.pending)')].filter((t) => t.offsetParent !== null).map((t) => Number(t.dataset.id));
+
+function openLb(id) {
+  lbId = id;
+  const it = byId.get(id);
+  if (!it) return;
+  $('lb').hidden = false;
+  $('lbName').textContent = it.name;
+  const statusTxt = { ok: 'Enviado ao Google Fotos', active: 'Enviando agora…', fail: 'Falhou: ' + (it.err || 'erro'), pending: 'Na fila' }[it.status];
+  $('lbInfo').textContent = `${statusTxt} · ${fmtBytes(it.size)}`;
+  const st = $('lbStage');
+  st.innerHTML = '';
+  const thumb = `/api/thumb?id=${id}`;
+  const showThumb = (note) => {
+    st.innerHTML = `<div class="box"><img src="${thumb}" alt=""><div class="note">${note}</div></div>`;
+  };
+  if (!discPresent) return showThumb('O disco já foi retirado: mostrando a miniatura guardada.');
+  if (it.kind === 'convert') return showThumb('Título de DVD: foi convertido para MP4 no envio. Aqui aparece um quadro do vídeo.');
+  if (it.kind === 'video') {
+    const v = document.createElement('video');
+    v.controls = true; v.autoplay = true; v.playsInline = true; v.poster = thumb; v.src = `/api/media?id=${id}`;
+    v.onerror = () => showThumb('Este formato de vídeo não toca no navegador, mas foi enviado normalmente.');
+    st.appendChild(v);
+    return;
+  }
+  const img = new Image();
+  img.src = `/api/media?id=${id}`; img.alt = it.name;
+  img.onerror = () => showThumb('Não consegui abrir a foto inteira: mostrando a miniatura.');
+  st.appendChild(img);
+}
+function closeLb() { $('lb').hidden = true; $('lbStage').innerHTML = ''; lbId = null; }
+function stepLb(d) {
+  const ids = visibleIds(); const i = ids.indexOf(lbId);
+  if (i < 0 || !ids.length) return;
+  openLb(ids[(i + d + ids.length) % ids.length]);
+}
+$('lbClose').onclick = closeLb;
+$('lbPrev').onclick = () => stepLb(-1);
+$('lbNext').onclick = () => stepLb(1);
+$('lb').addEventListener('click', (e) => { if (e.target === $('lb') || e.target === $('lbStage')) closeLb(); });
+document.addEventListener('keydown', (e) => {
+  if ($('lb').hidden) return;
+  if (e.key === 'Escape') closeLb(); else if (e.key === 'ArrowLeft') stepLb(-1); else if (e.key === 'ArrowRight') stepLb(1);
+});
+
 // ligacao em tempo real
 function connect() {
   const es = new EventSource('/events');
   es.onmessage = (e) => { const s = JSON.parse(e.data); render(s); $('demoBtn').hidden = !s.demo; };
-  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+  es.addEventListener('item', (e) => onItem(JSON.parse(e.data)));
+  es.onerror = () => { es.close(); itemsRev = -1; setTimeout(connect, 1500); };
 }
 connect();
 

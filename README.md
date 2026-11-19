@@ -2,19 +2,28 @@
 
 Coloque o DVD ou CD no leitor e tudo que tem dentro vai direto para o Google Fotos. Quando termina, o disco é ejetado e um **pop-up no canto da tela** avisa para trocar, mesmo se você estiver usando outro programa.
 
-## Começar (3 passos)
+## Instalar (pacote pronto, sem configurar nada)
 
-1. **Dê dois cliques em `Instalar.exe`.** Ele instala o que faltar (Node.js e ffmpeg, pelo winget), cria o atalho **"DVD para Google Fotos"** na Área de Trabalho e pergunta se quer abrir junto com o Windows.
-2. **Abra o atalho.** O painel abre numa janela própria. Na primeira vez ele guia você em dois passos: enviar o arquivo de credenciais do Google (arrastar e soltar) e entrar com a sua conta.
-3. **Coloque um disco.** É só isso.
+1. Baixe o `DVD-para-Google-Fotos-x.y.z.zip` em **[Releases](https://github.com/leoplanello/dvd-para-google-fotos/releases/latest)** e extraia.
+2. Dê dois cliques em **`Instalar.exe`**. Ele copia o programa para `%LOCALAPPDATA%`, baixa o ffmpeg (só para DVD de vídeo) e cria o atalho **"DVD para Google Fotos"** na Área de Trabalho.
+3. Abra o atalho, clique em **Entrar com o Google** e coloque um disco. Pronto.
+
+O pacote já traz o Node.js e as credenciais do app Google embutidos, então não precisa instalar nada nem mexer no Google Cloud. Funciona em Windows 10 ou 11 de 64 bits.
+
+> Se o Windows mostrar o aviso azul "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**. Os executáveis são compilados a partir de `tools\*.cs` e não têm assinatura digital. Na tela do Google, "app não verificado" também é esperado: clique em **Avançado → Acessar**.
+
+## Para rodar direto do código-fonte
+
+1. Dê dois cliques em `Instalar.exe` (instala o que faltar, como Node.js e ffmpeg, e cria o atalho).
+2. Na primeira vez o painel guia dois passos: arrastar o arquivo de credenciais do Google e entrar com a sua conta.
+3. Coloque um disco.
 
 Para conhecer o visual sem leitor nem conta Google: `iniciar-demo.bat`.
 
-> Se o Windows mostrar o aviso azul "O Windows protegeu o computador" ao abrir o `.exe`, clique em **Mais informações → Executar assim mesmo**. Os executáveis são compilados aqui mesmo, a partir de `tools\*.cs`, e não têm assinatura digital.
-
 ## O que você vê
 
-- **Painel:** disco girando com a foto que está sendo enviada, progresso, tempo restante, lista de arquivos e histórico dos últimos discos.
+- **Painel:** disco girando com a foto que está sendo enviada, progresso, tempo restante e histórico dos últimos discos.
+- **Galeria de miniaturas:** cada foto e vídeo do disco aparece como miniatura, com o estado (na fila, enviando, enviado ✓ ou falha ✕). Clique em qualquer miniatura para ver inteira (fotos) ou assistir (vídeos mp4/mov/webm), e navegue com as setas ← →. Com o disco já retirado, o visualizador mostra a miniatura guardada na memória. As miniaturas ficam só na memória e somem quando o próximo disco começa; nada é gravado no computador.
 - **Pop-up verde "Pronto! Troque o disco":** quando terminou tudo. Fica na tela até você fechar ou colocar o próximo disco.
 - **Pop-up amarelo:** terminou com falhas, disco repetido ou falta conectar ao Google.
 - **Pop-up vermelho:** não consegui ler o disco, ou o disco foi retirado antes do fim.
@@ -31,7 +40,9 @@ Para conhecer o visual sem leitor nem conta Google: `iniciar-demo.bat`.
 
 Tudo vai para a biblioteca principal, sem álbum, e **nenhuma cópia fica no computador**. Só os títulos de DVD de vídeo passam por um MP4 temporário, apagado logo depois do envio. Se o mesmo disco entrar de novo, o painel avisa antes de enviar (evita duplicar). DVDs comerciais com proteção contra cópia não são suportados; DVDs caseiros funcionam.
 
-## Credenciais do Google (uma vez só)
+## Usar as suas próprias credenciais do Google (opcional)
+
+O pacote do Release já traz credenciais prontas. Siga isto só se rodar do código-fonte ou se quiser trocar por um projeto seu.
 
 O painel pede ao Google só a permissão de **adicionar** itens (`photoslibrary.appendonly`): ele não consegue ver nem apagar o que já existe na sua conta.
 

@@ -19,6 +19,9 @@ static class Launcher
 
     static string FindNode()
     {
+        // Node embutido no pacote (nao precisa instalar nada)
+        string bundled = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "node.exe");
+        if (File.Exists(bundled)) return bundled;
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
         {
             try { var p = Path.Combine(dir.Trim(), "node.exe"); if (File.Exists(p)) return p; } catch { }

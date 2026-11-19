@@ -69,12 +69,30 @@
       <div class="bar-txt"><span id="barLeft"></span><span id="barRight"></span></div>
     </div>
 
-    <ul class="active" id="active"></ul>
-    <ul class="feed" id="feed"></ul>
+    <div class="gallery" id="gallery">
+      <div class="g-bar">
+        <span class="g-count" id="gCount">Nenhum arquivo ainda</span>
+        <div class="g-tools">
+          <button class="chip-btn on" data-f="all">Todos</button>
+          <button class="chip-btn" data-f="ok">Enviados</button>
+          <button class="chip-btn" data-f="fail">Falhas</button>
+          <button class="chip-btn on" id="gFollow" title="Rolar sozinho acompanhando o envio">Seguir envio</button>
+        </div>
+      </div>
+      <div class="g-grid" id="gGrid" data-filter="all"></div>
+    </div>
   </section>
 </main>
 
 <footer class="hist" id="hist"></footer>
+
+<div class="lb" id="lb" hidden>
+  <button class="lb-x" id="lbClose" title="Fechar (Esc)">✕</button>
+  <button class="lb-nav prev" id="lbPrev" title="Anterior (←)">‹</button>
+  <button class="lb-nav next" id="lbNext" title="Próximo (→)">›</button>
+  <div class="lb-stage" id="lbStage"></div>
+  <div class="lb-cap"><b id="lbName"></b><span id="lbInfo"></span></div>
+</div>
 
 <div class="auth" id="auth" hidden>
   <div class="auth-card wizard">

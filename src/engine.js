@@ -8,6 +8,7 @@ const convert = require('./convert');
 const google = require('./google');
 const demo = require('./demo');
 const notify = require('./notify');
+const thumbsLib = require('./thumbs');
 
 const DATA = path.join(__dirname, '..', 'data');
 const HISTORY_FILE = path.join(DATA, 'history.json');
@@ -28,6 +29,11 @@ class Engine extends EventEmitter {
     this.ffmpeg = demoMode ? 'demo' : convert.findFfmpeg();
     this.history = demoMode ? [] : loadHistory(); // demo nao mexe no historico real
     this.jobs = new Map();
+    this.items = [];            // galeria do disco atual: { id, kind, name, size, status, err }
+    this.itemMap = new Map();
+    this.itemsRev = 0;
+    this.thumbs = new Map();    // id -> { type, buf } (so em memoria)
+    this.discPresent = false;
     this.polling = false;
     this.runId = 0;
     this.s = {
@@ -42,6 +48,7 @@ class Engine extends EventEmitter {
     const g = this.demoMode ? { hasCredentials: true, connected: true } : google.status();
     return {
       ...this.s, google: g, demo: this.demoMode, ffmpeg: !!this.ffmpeg,
+      itemsRev: this.itemsRev, discPresent: this.discPresent,
       history: this.history.slice(0, 8),
       sessionTotals: this.history.reduce((a, h) => ({ ok: a.ok + h.ok, failed: a.failed + h.failed, discs: a.discs + 1 }), { ok: 0, failed: 0, discs: 0 }),
     };
@@ -63,6 +70,7 @@ class Engine extends EventEmitter {
     try {
       const discs = await this.drive.listDiscs();
       const disc = discs[0] || null;
+      if (this.discPresent !== !!disc) { this.discPresent = !!disc; this.change(); }
       const phase = this.s.phase;
       if (!disc) {
         if (phase === 'working' || phase === 'scanning') {
@@ -123,6 +131,10 @@ class Engine extends EventEmitter {
     }
     if (!alive()) return;
     this.jobs = new Map(result.jobs.map((j) => [j.id, j]));
+    this.thumbs.clear();
+    this.items = result.jobs.map((j) => ({ id: j.id, kind: j.kind, name: j.name, size: j.size, status: 'pending', err: null }));
+    this.itemMap = new Map(this.items.map((it) => [it.id, it]));
+    this.itemsRev++;
     this.s.scan = result.summary;
 
     const seen = this.history.find((h) => h.key === key && h.ok > 0);
@@ -175,6 +187,9 @@ class Engine extends EventEmitter {
 
     const runJob = async (job) => {
       const a = { id: job.id, name: job.name, kind: job.kind, size: job.size, step: 'uploading', frac: 0 };
+      await this.makeThumb(job);
+      if (!alive()) return;
+      this.setItem(job.id, 'active');
       active.set(job.id, a);
       const setProgress = (step, p) => {
         a.step = step;
@@ -186,9 +201,9 @@ class Engine extends EventEmitter {
       try {
         if (this.demoMode) await demo.processJob(job, setProgress);
         else await this.processReal(job, disc, setProgress);
-        ok++; pushRecent(job, true);
+        ok++; pushRecent(job, true); this.setItem(job.id, 'ok');
       } catch (e) {
-        failed++; pushRecent(job, false, e.message);
+        failed++; pushRecent(job, false, e.message); this.setItem(job.id, 'fail', e.message);
       } finally {
         active.delete(job.id);
         doneBytes += Math.max(1, job.size);
@@ -249,10 +264,43 @@ class Engine extends EventEmitter {
     if (d) this.drive.eject(d.letter).catch(() => {});
   }
 
-  previewFile(id) {
-    const j = this.jobs.get(id);
-    return j && j.kind === 'photo' ? j : null;
+  setItem(id, status, err) {
+    const it = this.itemMap.get(id);
+    if (!it) return;
+    it.status = status; it.err = err || null;
+    this.emit('item', { id, status, err: it.err });
   }
+
+  async makeThumb(job) {
+    if (this.thumbs.has(job.id)) return;
+    if (this.demoMode) {
+      const h = (job.id * 47) % 360;
+      const play = job.kind !== 'photo' ? '<polygon points="170,110 170,190 235,150" fill="rgba(255,255,255,.85)"/>' : '';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},70%,55%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},70%,28%)"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><circle cx="${90 + (job.id * 37) % 220}" cy="110" r="48" fill="rgba(255,255,255,.22)"/><rect x="0" y="210" width="400" height="90" fill="rgba(0,0,0,.18)"/>${play}</svg>`;
+      this.thumbs.set(job.id, { type: 'image/svg+xml', buf: Buffer.from(svg) });
+      return;
+    }
+    const t = await thumbsLib.makeThumb(this.ffmpeg, job);
+    if (t) this.thumbs.set(job.id, t);
+  }
+
+  // Arquivo do disco para o visualizador. Retorna { kind: 'file'|'jpeg'|'none', ... }
+  mediaFor(id) {
+    const j = this.jobs.get(id);
+    if (!j) return null;
+    if (this.demoMode) return j.kind === 'photo' ? { kind: 'thumb', id } : null;
+    if (j.kind === 'photo') {
+      const ext = path.extname(j.file).toLowerCase();
+      return thumbsLib.BROWSER_PHOTO.has(ext) ? { kind: 'file', file: j.file, type: j.mime } : { kind: 'jpeg', file: j.file };
+    }
+    if (j.kind === 'video') {
+      const ext = path.extname(j.file).toLowerCase();
+      return thumbsLib.BROWSER_VIDEO.has(ext) ? { kind: 'file', file: j.file, type: thumbsLib.VIDEO_TYPES[ext] } : null;
+    }
+    return null;
+  }
+
+  fullJpeg(file) { return thumbsLib.fullJpeg(this.ffmpeg, file); }
 }
 
 module.exports = { Engine };

@@ -4,3 +4,5 @@ config/tokens.json
 data/
 bin/
 *.log
+dist/
+runtime/
