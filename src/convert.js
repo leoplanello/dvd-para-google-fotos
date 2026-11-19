@@ -9,6 +9,17 @@ function findFfmpeg() {
   const local = path.join(__dirname, '..', 'bin', 'ffmpeg.exe');
   if (process.env.FFMPEG && fs.existsSync(process.env.FFMPEG)) return process.env.FFMPEG;
   if (fs.existsSync(local)) return local;
+  // instalado pelo winget (o PATH so atualiza depois de reabrir a sessao)
+  try {
+    const pk = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Packages');
+    for (const d of fs.readdirSync(pk).filter((n) => /ffmpeg/i.test(n))) {
+      const root = path.join(pk, d);
+      for (const sub of fs.readdirSync(root)) {
+        const exe = path.join(root, sub, 'bin', 'ffmpeg.exe');
+        if (fs.existsSync(exe)) return exe;
+      }
+    }
+  } catch { /* sem winget */ }
   const r = spawnSync('ffmpeg', ['-version'], { windowsHide: true });
   return r.status === 0 ? 'ffmpeg' : null;
 }

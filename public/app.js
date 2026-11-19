@@ -47,10 +47,11 @@ function render(s) {
   // login
   $('auth').hidden = connected;
   if (!connected) {
-    $('authBtn').hidden = !s.google.hasCredentials;
-    $('authText').innerHTML = s.google.hasCredentials
-      ? 'Faça o login uma única vez. O painel só pede permissão para <b>adicionar</b> fotos; ele não consegue ver nem apagar o que você já tem.'
-      : 'Falta o arquivo <code>config/credentials.json</code>. Siga o passo a passo do <b>README</b> para criar as credenciais do Google e reinicie o painel.';
+    const hasCred = s.google.hasCredentials;
+    $('wzCred').hidden = hasCred;
+    $('wzLogin').hidden = !hasCred;
+    $('wz1').className = hasCred ? 'ok' : 'on';
+    $('wz2').className = hasCred ? 'on' : '';
   }
 
   // disco
@@ -149,6 +150,27 @@ function connect() {
 }
 connect();
 
+// envio das credenciais (arrastar e soltar ou escolher o arquivo)
+async function sendCredentials(file) {
+  $('credErr').textContent = '';
+  if (!file) return;
+  try {
+    const r = await fetch('/api/credentials', { method: 'POST', body: await file.text() });
+    if (!r.ok) $('credErr').textContent = await r.text();
+  } catch { $('credErr').textContent = 'Não consegui ler esse arquivo.'; }
+}
+const drop = $('drop');
+drop.addEventListener('click', () => $('credFile').click());
+$('credFile').addEventListener('change', (e) => sendCredentials(e.target.files[0]));
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('hover'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('hover'); }));
+drop.addEventListener('drop', (e) => sendCredentials(e.dataTransfer.files[0]));
+
+$('btnQuit').onclick = () => {
+  if (confirm('Encerrar o programa? Os avisos de troca de disco param até você abrir de novo.')) {
+    post('/api/quit').then(() => { document.body.innerHTML = '<p style="margin:40vh auto;text-align:center;color:#8d97b0">Programa encerrado. Pode fechar esta janela.</p>'; });
+  }
+};
 $('demoBtn').onclick = () => post('/api/demo/insert');
 $('btnSound').classList.toggle('off', !soundOn);
 $('btnSound').onclick = () => {

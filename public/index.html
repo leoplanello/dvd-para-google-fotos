@@ -19,6 +19,7 @@
     <span class="chip" id="chipTotals">0 discos · 0 arquivos</span>
     <button class="icon-btn" id="btnSound" title="Som de aviso">🔔</button>
     <button class="icon-btn" id="btnFull" title="Tela cheia">⛶</button>
+    <button class="icon-btn" id="btnQuit" title="Encerrar o programa">⏻</button>
   </div>
 </header>
 
@@ -76,10 +77,26 @@
 <footer class="hist" id="hist"></footer>
 
 <div class="auth" id="auth" hidden>
-  <div class="auth-card">
-    <h2>Conectar ao Google Fotos</h2>
-    <p id="authText">Faça o login uma única vez. O painel só pede permissão para <b>adicionar</b> fotos; ele não consegue ver nem apagar o que você já tem.</p>
-    <a class="btn primary" id="authBtn" href="/oauth/start">Entrar com o Google</a>
+  <div class="auth-card wizard">
+    <div class="wz-steps"><span id="wz1">1</span><i></i><span id="wz2">2</span></div>
+
+    <div id="wzCred">
+      <h2>Passo 1: credenciais do Google</h2>
+      <p>É só uma vez. Arraste aqui o arquivo <code>.json</code> das credenciais (cliente OAuth de computador) ou clique para escolher.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="credFile" accept=".json,application/json" hidden>
+        <b>Soltar o arquivo aqui</b><span>ou clique para escolher</span>
+      </label>
+      <p class="err" id="credErr"></p>
+      <p class="small">Ainda não tem o arquivo? <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Abrir o Google Cloud</a> e siga o passo a passo do README.</p>
+    </div>
+
+    <div id="wzLogin">
+      <h2>Passo 2: entrar com o Google</h2>
+      <p>O painel só pede permissão para <b>adicionar</b> fotos. Ele não consegue ver nem apagar o que você já tem.</p>
+      <a class="btn primary big" href="/oauth/start">Entrar com o Google</a>
+      <p class="small">Se aparecer "app não verificado", clique em <b>Avançado</b> e depois em <b>Acessar</b>. O app é seu.</p>
+    </div>
   </div>
 </div>
 

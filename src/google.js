@@ -4,7 +4,7 @@ const https = require('https');
 const path = require('path');
 const crypto = require('crypto');
 
-const CONFIG = path.join(__dirname, '..', 'config');
+const CONFIG = process.env.DVD_CONFIG || path.join(__dirname, '..', 'config');
 const CRED_FILE = path.join(CONFIG, 'credentials.json');
 const TOKEN_FILE = path.join(CONFIG, 'tokens.json');
 const SCOPE = 'https://www.googleapis.com/auth/photoslibrary.appendonly';
@@ -18,6 +18,16 @@ function credentials() {
   if (!raw) return null;
   const c = raw.installed || raw.web || raw;
   return c.client_id && c.client_secret ? { id: c.client_id, secret: c.client_secret } : null;
+}
+
+// Salva o JSON de credenciais enviado pelo painel (aceita o formato baixado do Google ou o simples).
+function saveCredentials(obj) {
+  const c = (obj && (obj.installed || obj.web)) || obj || {};
+  if (!c.client_id || !c.client_secret || !/\.apps\.googleusercontent\.com$/.test(c.client_id)) {
+    throw new Error('Esse arquivo não parece ser a credencial do Google (faltam client_id e client_secret).');
+  }
+  fs.mkdirSync(CONFIG, { recursive: true });
+  fs.writeFileSync(CRED_FILE, JSON.stringify({ client_id: c.client_id, client_secret: c.client_secret }, null, 2));
 }
 
 function status() {
@@ -133,4 +143,4 @@ async function uploadToPhotos(file, size, mime, fileName, onProgress) {
   throw lastErr;
 }
 
-module.exports = { status, authUrl, handleCallback, uploadToPhotos };
+module.exports = { saveCredentials, status, authUrl, handleCallback, uploadToPhotos };

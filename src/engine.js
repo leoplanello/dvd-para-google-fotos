@@ -7,6 +7,7 @@ const { scanDisc: realScan } = require('./scan');
 const convert = require('./convert');
 const google = require('./google');
 const demo = require('./demo');
+const notify = require('./notify');
 
 const DATA = path.join(__dirname, '..', 'data');
 const HISTORY_FILE = path.join(DATA, 'history.json');
@@ -68,6 +69,7 @@ class Engine extends EventEmitter {
           this.runId++; // aborta a rodada em andamento
           this.s.phase = 'error';
           this.s.message = 'O disco foi retirado antes de terminar.';
+          notify.popup({ title: 'Disco retirado antes do fim', message: 'Coloque o disco de novo para enviar o que faltou.', kind: 'erro' });
         } else if (phase === 'done' && Date.now() - this.doneAt < (this.demoMode ? 7000 : 20000)) {
           // mantem o aviso "Pronto, retire o disco" na tela por um tempo
           this.lastKey = null;
@@ -84,7 +86,13 @@ class Engine extends EventEmitter {
       if (phase === 'done' && this.lastKey !== key) { this.s.phase = 'idle'; } // novo disco inserido
       if (this.s.phase === 'idle' && this.lastKey !== key) {
         const connected = this.demoMode || google.status().connected;
-        if (!connected) { this.s.disc = disc; this.change(); return; }
+        if (!connected) {
+          if (this.authKey !== key) {
+            this.authKey = key;
+            notify.popup({ title: 'Falta conectar ao Google', message: 'Abra o painel DVD para Google Fotos e faça o login para começar.', kind: 'aviso' });
+          }
+          this.s.disc = disc; this.change(); return;
+        }
         this.lastKey = key;
         this.run(disc, key);
       }
@@ -99,6 +107,7 @@ class Engine extends EventEmitter {
   async run(disc, key) {
     const id = ++this.runId;
     const alive = () => this.runId === id;
+    notify.close();
     this.s = { ...this.s, phase: 'scanning', disc, scan: null, totals: null, progress: 0, active: [], recent: [], summary: null, message: '', duplicateOf: null };
     this.change();
 
@@ -106,7 +115,10 @@ class Engine extends EventEmitter {
     try {
       result = this.demoMode ? await demo.scanDisc() : await realScan(disc.letter + '\\');
     } catch (e) {
-      if (alive()) { this.s.phase = 'error'; this.s.message = 'Nao consegui ler o disco: ' + e.message; this.change(); }
+      if (alive()) {
+        this.s.phase = 'error'; this.s.message = 'Nao consegui ler o disco: ' + e.message; this.change();
+        notify.popup({ title: 'Não consegui ler o disco', message: 'Troque o disco ou limpe-o e tente de novo.', kind: 'erro' });
+      }
       return;
     }
     if (!alive()) return;
@@ -119,6 +131,7 @@ class Engine extends EventEmitter {
       this.s.duplicateOf = { when: seen.when, ok: seen.ok };
       this.pending = { disc, key, result, id };
       this.change();
+      notify.popup({ title: 'Esse disco já foi enviado', message: 'Abra o painel para decidir: enviar de novo ou retirar o disco.', kind: 'aviso' });
       return;
     }
     await this.work(disc, key, result, id);
@@ -201,6 +214,12 @@ class Engine extends EventEmitter {
     this.doneAt = Date.now();
     this.s.message = jobs.length === 0 ? 'Nenhuma foto ou video neste disco.' : '';
     this.change();
+    const label = disc.label;
+    notify.popup(jobs.length === 0
+      ? { title: 'Disco sem fotos nem vídeos', message: `${label} não tinha nada para enviar. Pode trocar o disco.`, kind: 'aviso' }
+      : failed
+        ? { title: 'Terminou, troque o disco', message: `${label}: ${ok} enviados e ${failed} com falha. Veja os detalhes no painel.`, kind: 'aviso' }
+        : { title: 'Pronto! Troque o disco', message: `${label}: ${ok} arquivos enviados ao Google Fotos. Retire o disco e coloque o próximo.`, kind: 'ok' });
     try { await this.drive.eject(disc.letter); }
     catch (e) { this.s.message = 'Nao consegui ejetar sozinho. Aperte o botao do leitor.'; this.change(); }
   }
@@ -237,3 +256,4 @@ class Engine extends EventEmitter {
 }
 
 module.exports = { Engine };
+

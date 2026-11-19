@@ -47,6 +47,16 @@ const server = http.createServer((req, res) => {
       .catch((e) => send(res, 400, 'Falha no login: ' + e.message));
     return;
   }
+  if (req.method === 'POST' && p === '/api/credentials') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 50000) req.destroy(); });
+    req.on('end', () => {
+      try { google.saveCredentials(JSON.parse(body)); engine.change(); send(res, 200, 'ok'); }
+      catch (e) { send(res, 400, e.message); }
+    });
+    return;
+  }
+  if (req.method === 'POST' && p === '/api/quit') { send(res, 200, 'ok'); setTimeout(() => process.exit(0), 300); return; }
   if (req.method === 'POST' && p === '/api/continue') { engine.continueAnyway(); return send(res, 200, 'ok'); }
   if (req.method === 'POST' && p === '/api/eject') { engine.forceEject(); return send(res, 200, 'ok'); }
   if (req.method === 'POST' && p === '/api/demo/insert' && DEMO) { demo.insert(); return send(res, 200, 'ok'); }
