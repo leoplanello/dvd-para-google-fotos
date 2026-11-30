@@ -47,6 +47,11 @@ function authUrl(redirectUri) {
   return 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
 }
 
+// Erro que nao adianta repetir (login vencido, sem permissao, API desligada).
+function fatal(msg, code) { const e = new Error(msg); e.fatal = true; e.code = code; return e; }
+
+function disconnect() { try { fs.rmSync(TOKEN_FILE, { force: true }); } catch { /* ok */ } }
+
 async function tokenRequest(params) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -54,7 +59,14 @@ async function tokenRequest(params) {
     body: new URLSearchParams(params),
   });
   const json = await res.json();
-  if (!res.ok) throw new Error(json.error_description || json.error || 'Falha no login Google');
+  if (!res.ok) {
+    if (json.error === 'invalid_grant') {
+      // app do Google em modo "Teste" expira o login em 7 dias; refresh token revogado tambem cai aqui
+      disconnect();
+      throw fatal('O login do Google venceu. Abra o painel e clique em "Entrar com o Google" de novo.', 'AUTH');
+    }
+    throw new Error(json.error_description || json.error || 'Falha no login Google');
+  }
   return json;
 }
 
@@ -87,6 +99,21 @@ async function accessToken() {
   return t.access_token;
 }
 
+// Classifica erro HTTP: 401/403 e 400 nao se resolvem repetindo; 429 e 5xx sim.
+function httpError(prefix, status, body, retryAfter) {
+  let detail = String(body || '').slice(0, 200);
+  try { const j = JSON.parse(body); detail = (j.error && (j.error.message || j.error.status)) || detail; } catch { /* texto puro */ }
+  let hint = '';
+  if (status === 401) hint = ' Login do Google invalido: entre de novo no painel.';
+  if (status === 403) hint = ' Sem permissao: confira se a "Photos Library API" esta ativada no projeto do Google Cloud e se voce deu permissao de adicionar fotos no login.';
+  const e = new Error(`${prefix} (${status}): ${detail}${hint}`);
+  e.status = status;
+  e.fatal = status === 401 || status === 403 || status === 400 || status === 404;
+  if (status === 401) { e.code = 'AUTH'; }
+  if (retryAfter) e.retryAfter = Number(retryAfter) * 1000 || 0;
+  return e;
+}
+
 function uploadBytes(token, file, size, mime, onProgress) {
   return new Promise((resolve, reject) => {
     const req = https.request({
@@ -101,7 +128,7 @@ function uploadBytes(token, file, size, mime, onProgress) {
     }, (res) => {
       let body = '';
       res.on('data', (d) => (body += d));
-      res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error('Envio recusado (' + res.statusCode + '): ' + body.slice(0, 160)))));
+      res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(httpError('Envio recusado', res.statusCode, body, res.headers['retry-after']))));
     });
     req.on('error', reject);
     const rs = fs.createReadStream(file);
@@ -119,17 +146,18 @@ async function createItem(token, uploadToken, fileName) {
     body: JSON.stringify({ newMediaItems: [{ simpleMediaItem: { uploadToken, fileName } }] }),
   });
   const json = await res.json();
-  if (!res.ok) throw new Error((json.error && json.error.message) || 'Falha ao criar item');
+  if (!res.ok) throw httpError('Falha ao criar item', res.status, JSON.stringify(json), res.headers.get('retry-after'));
   const r = json.newMediaItemResults && json.newMediaItemResults[0];
   if (!r || (r.status && r.status.code && r.status.code !== 0)) {
     throw new Error((r && r.status && r.status.message) || 'Google Fotos recusou o arquivo');
   }
 }
 
-// Envia um arquivo para o Google Fotos (biblioteca principal, sem album). 3 tentativas.
+// Envia um arquivo para o Google Fotos (biblioteca principal, sem album).
+// Ate 5 tentativas, so para erro passageiro (rede, 429, 5xx), com espera crescente.
 async function uploadToPhotos(file, size, mime, fileName, onProgress) {
   let lastErr;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const token = await accessToken();
       const upToken = await uploadBytes(token, file, size, mime, onProgress);
@@ -137,7 +165,14 @@ async function uploadToPhotos(file, size, mime, fileName, onProgress) {
       return;
     } catch (e) {
       lastErr = e;
-      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      if (e.code === 'AUTH' && !e.authRetried && e.status === 401) {
+        // token de acesso pode ter sido revogado: forca renovar uma vez
+        e.authRetried = true;
+        try { const t = readJson(TOKEN_FILE); if (t) { t.expires_at = 0; fs.writeFileSync(TOKEN_FILE, JSON.stringify(t, null, 2)); } } catch { /* ok */ }
+        continue;
+      }
+      if (e.fatal) throw e;
+      await new Promise((r) => setTimeout(r, e.retryAfter || Math.min(30000, 2000 * 2 ** (attempt - 1))));
     }
   }
   throw lastErr;
