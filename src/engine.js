@@ -121,7 +121,7 @@ class Engine extends EventEmitter {
 
     let result;
     try {
-      result = this.demoMode ? await demo.scanDisc() : await realScan(disc.letter + '\\');
+      result = this.demoMode ? await demo.scanDisc() : await realScan(disc.letter + '\\', { probeDuration: this.ffmpeg ? (f) => convert.probeDuration(this.ffmpeg, f) : null });
     } catch (e) {
       if (alive()) {
         this.s.phase = 'error'; this.s.message = 'Nao consegui ler o disco: ' + e.message; this.change();
@@ -160,7 +160,7 @@ class Engine extends EventEmitter {
     const alive = () => this.runId === id;
     const jobs = result.jobs;
     const bytesTotal = jobs.reduce((s, j) => s + Math.max(1, j.size), 0);
-    let doneBytes = 0, ok = 0, failed = 0;
+    let doneBytes = 0, ok = 0, failed = 0, authLost = false;
     const started = Date.now();
     const active = new Map();
 
@@ -203,6 +203,7 @@ class Engine extends EventEmitter {
         else await this.processReal(job, disc, setProgress);
         ok++; pushRecent(job, true); this.setItem(job.id, 'ok');
       } catch (e) {
+        if (e.code === 'AUTH' && e.fatal) authLost = true;
         failed++; pushRecent(job, false, e.message); this.setItem(job.id, 'fail', e.message);
       } finally {
         active.delete(job.id);
@@ -215,10 +216,17 @@ class Engine extends EventEmitter {
     const direct = jobs.filter((j) => j.kind !== 'convert');
     const conv = jobs.filter((j) => j.kind === 'convert');
     let i = 0;
-    const worker = async () => { while (alive() && i < direct.length) await runJob(direct[i++]); };
+    const worker = async () => { while (alive() && !authLost && i < direct.length) await runJob(direct[i++]); };
     await Promise.all(Array.from({ length: POOL }, worker));
-    for (const j of conv) { if (!alive()) break; await runJob(j); }
+    for (const j of conv) { if (!alive() || authLost) break; await runJob(j); }
     if (!alive()) return;
+    if (authLost) {
+      this.s.phase = 'error'; this.s.progress = 0; this.s.active = []; this.s.eta = null;
+      this.s.message = 'O login do Google venceu. Clique em "Entrar com o Google" no painel e coloque o disco de novo.';
+      this.change();
+      notify.popup({ title: 'Login do Google venceu', message: 'Abra o painel, entre com o Google de novo e recoloque o disco.', kind: 'erro' });
+      return;
+    }
 
     const seconds = Math.round((Date.now() - started) / 1000);
     this.s.summary = { ok, failed, seconds, total: jobs.length, label: disc.label };
