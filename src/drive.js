@@ -1,7 +1,7 @@
 // Leitura e ejecao do drive optico (Windows, via PowerShell).
 const { execFile } = require('child_process');
 
-function ps(command, timeout = 15000) {
+function ps(command, timeout = 30000) {
   return new Promise((resolve, reject) => {
     execFile(
       'powershell.exe',

@@ -69,7 +69,18 @@ class Engine extends EventEmitter {
     this.polling = true;
     try {
       const discs = await this.drive.listDiscs();
-      const disc = discs[0] || null;
+      let disc = discs[0] || null;
+      // Durante a leitura pesada o Windows as vezes nao responde a consulta do drive.
+      // So considera o disco retirado se o drive some por varias leituras seguidas
+      // E a letra do drive nao abre mais. Antes, uma unica falha cancelava tudo.
+      if (!disc && (this.s.phase === 'working' || this.s.phase === 'scanning' || this.s.phase === 'duplicate') && this.s.disc && !this.demoMode) {
+        let still = false;
+        try { still = fs.existsSync(this.s.disc.letter + '\\'); } catch { still = false; }
+        this.missing = (this.missing || 0) + 1;
+        if (still || this.missing < 6) disc = this.s.disc;
+      } else if (disc) {
+        this.missing = 0;
+      }
       if (this.discPresent !== !!disc) { this.discPresent = !!disc; this.change(); }
       const phase = this.s.phase;
       if (!disc) {
